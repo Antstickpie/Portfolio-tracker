@@ -2380,6 +2380,24 @@ export class DashboardComponent implements AfterViewInit, OnDestroy {
         let priceUsd = 0;
         if (priceNative !== null) {
           const cfg = configs[tkr];
+          // Guard against stale unadjusted pre-split cache if priceNative is >> currentPrice
+          if (cfg && (cfg.splits?.length || (cfg.splitRatio && cfg.splitRatio > 1))) {
+            const effectiveSplits: { date?: string; ratio: number }[] = [];
+            if (cfg.splits) effectiveSplits.push(...cfg.splits);
+            if (cfg.splitRatio && cfg.splitRatio > 1 && !effectiveSplits.some(s => s.ratio === cfg.splitRatio)) {
+              effectiveSplits.push({ date: cfg.splitDate, ratio: cfg.splitRatio });
+            }
+            for (const sp of effectiveSplits) {
+              if (sp.ratio > 1) {
+                const spDate = sp.date ? this.service.normalizeDateYMD(sp.date) : '';
+                if (!spDate || curDateStr <= spDate) {
+                  if (cfg.currentPrice > 0 && priceNative > cfg.currentPrice * 2.5) {
+                    priceNative = priceNative / sp.ratio;
+                  }
+                }
+              }
+            }
+          }
           const priceCurr = cfg?.priceCurrency || 'USD';
           const priceRate = this.service.getExchangeRate(priceCurr, 'USD');
           priceUsd = priceNative * priceRate;

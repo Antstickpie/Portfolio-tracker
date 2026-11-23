@@ -726,7 +726,44 @@ export class PortfolioService {
 
       const savedHist = localStorage.getItem('pt_historical_prices');
       if (savedHist) {
-        this.historicalPrices.set(JSON.parse(savedHist));
+        try {
+          const hist = JSON.parse(savedHist) as Record<string, Record<string, number>>;
+          const configs = this.tickerConfigs();
+          let histModified = false;
+          Object.entries(configs).forEach(([tkr, cfg]) => {
+            const tickerCache = hist[tkr];
+            if (!tickerCache || !cfg) return;
+            const effectiveSplits: { date?: string; ratio: number }[] = [];
+            if (cfg.splits && cfg.splits.length > 0) effectiveSplits.push(...cfg.splits);
+            if (cfg.splitRatio && cfg.splitRatio > 1) {
+              if (!effectiveSplits.some(s => s.ratio === cfg.splitRatio)) {
+                effectiveSplits.push({ date: cfg.splitDate, ratio: cfg.splitRatio });
+              }
+            }
+            for (const sp of effectiveSplits) {
+              if (!sp.ratio || sp.ratio <= 1) continue;
+              const spDate = sp.date ? this.normalizeDateYMD(sp.date) : '';
+              const refPrice = cfg.currentPrice > 0 ? cfg.currentPrice : 0;
+              if (refPrice <= 0) continue;
+
+              Object.keys(tickerCache).forEach(d => {
+                if (!spDate || d <= spDate) {
+                  const cachedVal = tickerCache[d];
+                  if (cachedVal > refPrice * 2.5) {
+                    tickerCache[d] = parseFloat((cachedVal / sp.ratio).toFixed(4));
+                    histModified = true;
+                  }
+                }
+              });
+            }
+          });
+          if (histModified) {
+            localStorage.setItem('pt_historical_prices', JSON.stringify(hist));
+          }
+          this.historicalPrices.set(hist);
+        } catch (e) {
+          console.error('Failed to parse pt_historical_prices', e);
+        }
       }
 
       const yb = localStorage.getItem('pt_year_basis');
@@ -1208,6 +1245,17 @@ export class PortfolioService {
     this.transactions.set([]);
     this.tickerConfigs.set({});
     this.saveToStorage();
+  }
+
+  public invalidateHistoricalPrices(ticker: string) {
+    const t = ticker.toUpperCase().trim();
+    const hist = { ...this.historicalPrices() };
+    if (hist[t]) {
+      delete hist[t];
+      this.historicalPrices.set(hist);
+      localStorage.setItem('pt_historical_prices', JSON.stringify(hist));
+    }
+    this.lastDailyFetchMap.delete(t);
   }
 
   public updateTickerConfig(
@@ -3431,9 +3479,11 @@ export class PortfolioService {
       for (const ticker of tickersToFetch) {
         if (this.lastDailyFetchMap.get(ticker) === todayStr) continue;
 
+        const config = this.tickerConfigs()[ticker];
+        const hasSplit = config && (config.splits?.length || (config.splitRatio && config.splitRatio > 1));
         const existingCache = pricesObj[ticker];
         let rangeToFetch = requestedRange;
-        if (existingCache && Object.keys(existingCache).length > 20) {
+        if (!hasSplit && existingCache && Object.keys(existingCache).length > 20) {
           const firstTx = this.getTickerEarliestTxDate(ticker);
           const cacheDates = Object.keys(existingCache).sort();
           if (!firstTx || cacheDates[0] <= firstTx) {
@@ -3441,7 +3491,6 @@ export class PortfolioService {
           }
         }
 
-        const config = this.tickerConfigs()[ticker];
         let resolvedSymbol = (config && config.yahooSymbol) ? config.yahooSymbol : ticker;
 
         try {

@@ -362,6 +362,7 @@ export class PricesComponent {
         val,
         prev.splitDate
       );
+      this.service.invalidateHistoricalPrices(upper);
       this.service.saveToStorage();
       this.service.showToast(`Updated split ratio for ${upper} to ${val}`, 'success');
     } else if (value === '') {
