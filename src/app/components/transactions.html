@@ -91,11 +91,11 @@
     <div class="filters-grid">
       <div class="form-group">
         <label>Search Ticker</label>
-        <input type="text" placeholder="Filter by symbol..." [(ngModel)]="filterTicker" class="upper">
+        <input type="text" placeholder="Filter by symbol..." [ngModel]="filterTicker()" (ngModelChange)="filterTicker.set($event)" class="upper">
       </div>
       <div class="form-group">
         <label>Transaction Type</label>
-        <select [(ngModel)]="filterType">
+        <select [ngModel]="filterType()" (ngModelChange)="filterType.set($event)">
           <option value="">All Types</option>
           <option value="BUY">BUY</option>
           <option value="SELL">SELL</option>
@@ -104,7 +104,7 @@
       </div>
       <div class="form-group">
         <label>Source / Broker</label>
-        <input type="text" placeholder="Filter by source..." [(ngModel)]="filterSource">
+        <input type="text" placeholder="Filter by source..." [ngModel]="filterSource()" (ngModelChange)="filterSource.set($event)">
       </div>
       <div class="form-group check-field" style="align-self: center; margin-top: 1.2rem; display: flex; gap: 1.5rem; align-items: center;">
         <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; user-select: none;">

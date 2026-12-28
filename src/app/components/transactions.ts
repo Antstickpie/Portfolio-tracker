@@ -32,8 +32,11 @@ export class TransactionsComponent {
     const groups = this.transactionsByAccount();
     // If only one account: always expanded
     if (groups.length <= 1) return false;
-    // Multiple accounts: collapsed by default unless explicitly toggled open
+    // Multiple accounts: collapsed by default unless explicitly toggled open or actively filtering
     const explicitState = this.collapsedAccounts()[accountName];
+    if (this.filterTicker().trim() || this.filterType() || this.filterSource().trim()) {
+      return explicitState === undefined ? false : explicitState;
+    }
     return explicitState === undefined ? true : explicitState;
   }
   public sortBy = signal<'date' | 'price' | 'ticker' | 'type' | 'quantity' | 'totalAmount' | 'name'>('date');
@@ -104,9 +107,9 @@ export class TransactionsComponent {
   }
 
   // Filters State
-  public filterTicker = '';
-  public filterType = '';
-  public filterSource = '';
+  public filterTicker = signal('');
+  public filterType = signal('');
+  public filterSource = signal('');
 
   public newTxSource = 'Manual Entries';
 
@@ -176,15 +179,15 @@ export class TransactionsComponent {
       txs = txs.filter((t: Transaction) => t.type !== 'CASH TOP-UP');
     }
 
-    if (this.filterTicker.trim()) {
-      const q = this.filterTicker.toUpperCase().trim();
+    if (this.filterTicker().trim()) {
+      const q = this.filterTicker().toUpperCase().trim();
       txs = txs.filter((t: Transaction) => (t.ticker || '').toUpperCase().includes(q));
     }
-    if (this.filterType) {
-      txs = txs.filter((t: Transaction) => t.type === this.filterType);
+    if (this.filterType()) {
+      txs = txs.filter((t: Transaction) => t.type === this.filterType());
     }
-    if (this.filterSource.trim()) {
-      const src = this.filterSource.toLowerCase().trim();
+    if (this.filterSource().trim()) {
+      const src = this.filterSource().toLowerCase().trim();
       txs = txs.filter((t: Transaction) => t.source.toLowerCase().includes(src));
     }
 
