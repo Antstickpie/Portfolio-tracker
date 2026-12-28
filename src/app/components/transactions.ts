@@ -79,49 +79,87 @@ export class TransactionsComponent {
     return latest;
   });
 
-  public getAccountCurrentValue(accountName: string): string {
-    const txs = this.service.transactions().filter(t => (t.source || 'Manual Entries') === accountName);
-    
-    // Group by ticker to find net quantity
-    const tickerQty: Record<string, number> = {};
-    txs.forEach((tx) => {
-      if (!tx.ticker) return;
-      const clean = tx.ticker.toUpperCase().trim();
-      
-      if (tx.type === 'BUY') {
-        tickerQty[clean] = (tickerQty[clean] || 0) + tx.quantity;
-      } else if (tx.type === 'SELL') {
-        tickerQty[clean] = (tickerQty[clean] || 0) - tx.quantity;
-      }
-    });
+  public getAccountInvestedValue(accountName: string): string {
+    const configs = this.service.tickerConfigs();
+    const txs = this.service.transactions()
+      .filter(t => (t.source || 'Manual Entries') === accountName && t.ticker)
+      .sort((a, b) => {
+        const diff = new Date(a.date).getTime() - new Date(b.date).getTime();
+        if (diff !== 0) return diff;
+        const order = (type: string) => (type === 'BUY' ? 1 : type === 'SELL' ? 2 : 3);
+        return order((a.type || '').toUpperCase()) - order((b.type || '').toUpperCase());
+      });
 
-    let totalUsd = 0;
-    Object.entries(tickerQty).forEach(([ticker, qty]) => {
-      if (qty <= 0) return;
-      const meta = this.service.tickerConfigs()[ticker];
-      
-      let priceNative = meta ? (meta.currentPrice || 0) : 0;
-      if (priceNative <= 0) {
-        // Fallback: use the price of the last BUY transaction globally for this ticker
-        const globalTxs = this.service.transactions().filter(t => t.ticker.toUpperCase() === ticker && t.type === 'BUY');
-        if (globalTxs.length > 0) {
-          priceNative = globalTxs[globalTxs.length - 1].price || 0;
+    const positions = new Map<string, { shares: number; costUsd: number }>();
+
+    for (const tx of txs) {
+      const type = (tx.type || '').toUpperCase();
+      if (type !== 'BUY' && type !== 'SELL') continue;
+
+      const ticker = tx.ticker.toUpperCase().trim();
+      const rawQty = tx.quantity || 0;
+      if (rawQty <= 0) continue;
+
+      let adjustedQty = rawQty;
+      const cfg = configs[ticker];
+      if (cfg && (cfg.splits?.length || (cfg.splitRatio && cfg.splitRatio > 0 && cfg.splitRatio !== 1))) {
+        const effectiveSplits: { date?: string; ratio: number }[] = [];
+        if (cfg.splits?.length) effectiveSplits.push(...cfg.splits);
+        if (cfg.splitRatio && cfg.splitRatio > 0 && cfg.splitRatio !== 1) {
+          if (!effectiveSplits.some(s => s.ratio === cfg.splitRatio && (!cfg.splitDate || s.date === cfg.splitDate))) {
+            effectiveSplits.push({ date: cfg.splitDate, ratio: cfg.splitRatio });
+          }
+        }
+        const txYmd = this.service.normalizeDateYMD(tx.date);
+        for (const sp of effectiveSplits) {
+          if (!sp.ratio || sp.ratio <= 0 || sp.ratio === 1) continue;
+          const spYmd = sp.date ? this.service.normalizeDateYMD(sp.date) : '';
+          if (!spYmd || !txYmd || txYmd <= spYmd) {
+            adjustedQty *= sp.ratio;
+          }
         }
       }
-      
-      const tickerCurrency = this.service.getTickerCurrency(ticker);
-      const rateToUsd = this.service.getExchangeRate(tickerCurrency, 'USD');
-      const priceUsd = priceNative * rateToUsd;
-      
-      totalUsd += qty * priceUsd;
+
+      const curr = (tx.currency || 'USD').toUpperCase();
+      const rateToUsd = curr === 'USD'
+        ? 1.0
+        : (tx.fxRate && tx.fxRate !== 1.0 ? tx.fxRate : this.service.getExchangeRate(curr, 'USD', tx.date));
+
+      let pos = positions.get(ticker);
+      if (!pos) {
+        pos = { shares: 0, costUsd: 0 };
+        positions.set(ticker, pos);
+      }
+
+      if (type === 'BUY') {
+        let pureCost = tx.totalAmount || 0;
+        if (tx.price && tx.price > 0) {
+          pureCost = rawQty * tx.price;
+        } else if ((tx.fees || 0) > 0 && pureCost > (tx.fees || 0)) {
+          pureCost -= tx.fees || 0;
+        }
+        pos.shares += adjustedQty;
+        pos.costUsd += pureCost * rateToUsd;
+      } else {
+        const avgCost = pos.shares > 0 ? pos.costUsd / pos.shares : 0;
+        const costSold = adjustedQty * avgCost;
+        pos.shares = Math.max(0, pos.shares - adjustedQty);
+        pos.costUsd = Math.max(0, pos.costUsd - costSold);
+      }
+    }
+
+    let totalCostUsd = 0;
+    positions.forEach(pos => {
+      if (pos.shares > 0.000001) {
+        totalCostUsd += pos.costUsd;
+      }
     });
 
-    // Format to selected currency
     const targetCurr = this.displayCurrency();
     const rate = this.service.getExchangeRate('USD', targetCurr);
-    const converted = totalUsd * rate;
+    const converted = totalCostUsd * rate;
     const symbol = this.service.getCurrencySymbol(targetCurr);
-    return symbol + converted.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return symbol + this.service.formatNumber(converted, 2);
   }
 
   // Filters State

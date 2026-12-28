@@ -143,8 +143,8 @@
         <span class="collapse-chevron" style="font-size: 0.95rem; color: var(--text-muted); transition: transform 0.2s;" [style.transform]="isAccountCollapsed(group.name) ? 'rotate(-90deg)' : 'rotate(0deg)'">▼</span>
       </h3>
       <div class="account-header-actions">
-        <span class="badge badge-success account-val-badge">
-          Value: {{ getAccountCurrentValue(group.name) }}
+        <span class="badge badge-success account-val-badge" title="Total invested cost basis for open positions in this account (excludes fees, adjusted for splits)">
+          Invested: {{ getAccountInvestedValue(group.name) }}
         </span>
         <span class="badge badge-info account-tx-badge">
           {{ group.list.length }} Transactions
