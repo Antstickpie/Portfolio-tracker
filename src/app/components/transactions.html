@@ -4,6 +4,13 @@
     <div class="header-left">
       <h1>Transaction Ledger</h1>
       <p class="subtitle">Click on any row to expand it and configure direct ownership splits.</p>
+      <div *ngIf="latestTransaction() as latest" class="last-tx-badge">
+        <span class="last-tx-label">Last transaction:</span>
+        <span class="last-tx-date font-mono">{{ latest.date | date:service.dateFormat() }}</span>
+        <span class="last-tx-meta">
+          ({{ latest.type }}<ng-container *ngIf="latest.ticker"> · {{ latest.ticker }}</ng-container><ng-container *ngIf="latest.source"> · {{ latest.source }}</ng-container>)
+        </span>
+      </div>
     </div>
     <div class="header-right button-group">
       <button class="btn btn-secondary" (click)="recalculateDividends()" title="Recalculate all dividend splits based on historical share ownership at payment date">

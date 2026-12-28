@@ -61,6 +61,24 @@ export class TransactionsComponent {
     return globalCurr === 'native' ? this.service.defaultCurrency() : globalCurr;
   });
 
+  public latestTransaction = computed(() => {
+    const txs = this.service.transactions();
+    if (!txs.length) return null;
+
+    let latest: Transaction | null = null;
+    let latestTime = -Infinity;
+
+    for (const tx of txs) {
+      if (!tx.date) continue;
+      const t = new Date(tx.date).getTime();
+      if (!isNaN(t) && t > latestTime) {
+        latestTime = t;
+        latest = tx;
+      }
+    }
+    return latest;
+  });
+
   public getAccountCurrentValue(accountName: string): string {
     const txs = this.service.transactions().filter(t => (t.source || 'Manual Entries') === accountName);
     
