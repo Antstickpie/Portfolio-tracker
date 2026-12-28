@@ -79,7 +79,7 @@ export class TransactionsComponent {
     return latest;
   });
 
-  public getAccountInvestedValue(accountName: string): string {
+  public getAccountMetrics(accountName: string): { invested: string; currentValue: string } {
     const configs = this.service.tickerConfigs();
     const txs = this.service.transactions()
       .filter(t => (t.source || 'Manual Entries') === accountName && t.ticker)
@@ -149,17 +149,26 @@ export class TransactionsComponent {
     }
 
     let totalCostUsd = 0;
-    positions.forEach(pos => {
-      if (pos.shares > 0.000001) {
-        totalCostUsd += pos.costUsd;
-      }
+    let totalValueUsd = 0;
+    positions.forEach((pos, ticker) => {
+      if (pos.shares <= 0.000001) return;
+      totalCostUsd += pos.costUsd;
+
+      const meta = configs[ticker];
+      const priceNative = meta?.currentPrice || 0;
+      const tickerCurrency = this.service.getTickerCurrency(ticker);
+      const priceRateToUsd = this.service.getExchangeRate(tickerCurrency, 'USD');
+      const priceUsd = priceNative > 0 ? priceNative * priceRateToUsd : (pos.costUsd / pos.shares);
+      totalValueUsd += pos.shares * priceUsd;
     });
 
     const targetCurr = this.displayCurrency();
     const rate = this.service.getExchangeRate('USD', targetCurr);
-    const converted = totalCostUsd * rate;
     const symbol = this.service.getCurrencySymbol(targetCurr);
-    return symbol + this.service.formatNumber(converted, 2);
+    return {
+      invested: symbol + this.service.formatNumber(totalCostUsd * rate, 2),
+      currentValue: symbol + this.service.formatNumber(totalValueUsd * rate, 2)
+    };
   }
 
   // Filters State

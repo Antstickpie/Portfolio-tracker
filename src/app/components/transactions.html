@@ -142,9 +142,12 @@
         <span *ngIf="isSourceDisabled(group.name)" class="account-disabled-badge">DISABLED</span>
         <span class="collapse-chevron" style="font-size: 0.95rem; color: var(--text-muted); transition: transform 0.2s;" [style.transform]="isAccountCollapsed(group.name) ? 'rotate(-90deg)' : 'rotate(0deg)'">▼</span>
       </h3>
-      <div class="account-header-actions">
-        <span class="badge badge-success account-val-badge" title="Total invested cost basis for open positions in this account (excludes fees, adjusted for splits)">
-          Invested: {{ getAccountInvestedValue(group.name) }}
+      <div class="account-header-actions" *ngIf="getAccountMetrics(group.name) as metrics">
+        <span class="badge badge-info account-val-badge" title="Total invested cost basis for open positions in this account (excludes fees, adjusted for splits)">
+          Invested: {{ metrics.invested }}
+        </span>
+        <span class="badge badge-success account-val-badge" title="Current market value of open positions in this account (adjusted for splits)">
+          Value: {{ metrics.currentValue }}
         </span>
         <span class="badge badge-info account-tx-badge">
           {{ group.list.length }} Transactions
